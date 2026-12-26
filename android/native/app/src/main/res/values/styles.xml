@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/canvas</item>
+    </style>
+
+    <!-- Until the page is ready: the mark on its tile. -->
+    <style name="AppTheme.Launch" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/mark</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/tile</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+</resources>

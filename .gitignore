@@ -1,0 +1,18 @@
+# Secrets and local configuration
+.env
+
+# Runtime data: encrypted media blobs, CLI profiles, dev certificates
+data/
+
+# npm workspaces install into the root node_modules
+node_modules/
+
+# The web and Android builds, and the finished APK
+frontend/dist/
+android/dist/
+*.apk
+*.keystore
+*.jks
+
+# Load generator output (npm run loadgen)
+cluster/results/

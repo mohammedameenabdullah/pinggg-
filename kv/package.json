@@ -1,0 +1,19 @@
+{
+  "name": "@network-chat/kv",
+  "private": true,
+  "type": "module",
+  "description": "respd: a small Redis-compatible key-value store and pub/sub bus (RESP2), plus its client. The relay keeps its session registry in it",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "node --import tsx --test --test-reporter=spec src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9"
+  }
+}

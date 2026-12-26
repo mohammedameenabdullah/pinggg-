@@ -1,0 +1,8 @@
+{
+  "appId": "app.pinggg.chat",
+  "appName": "pinggg!",
+  "webDir": "dist",
+  "loggingBehavior": "debug",
+  "android": { "path": "native", "backgroundColor": "#00000000" },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover" } }
+}

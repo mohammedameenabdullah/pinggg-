@@ -1,0 +1,558 @@
+// Network Chat Protocol v2: frame payloads.
+// Spec: protocol/SPEC.md. Each message here is the payload of one
+// frame type (see FrameType in src/frame.ts).
+//
+// 64-bit fields (account ids, sequence numbers, times) are bigint in the
+// generated TypeScript; device ids and sizes are 32-bit numbers.
+syntax = "proto3";
+
+package ncp.v2;
+
+// ---- Handshake and connection control ---------------------------------------
+
+message Hello {
+  repeated uint32 versions = 1;
+  string client_name = 2;
+  // How often this client can afford to send traffic (a phone asks for long intervals).
+  uint32 keepalive_hint_ms = 3;
+}
+
+message Welcome {
+  uint32 version = 1;
+  bytes server_nonce = 2; // 32 random bytes, signed by the client in AUTH
+  uint32 heartbeat_ms = 3;
+  uint32 max_frame_bytes = 4; // whole frame, length field included
+  uint32 delivery_window = 5; // DELIVER frames in flight before an ack is required
+  uint64 server_time_ms = 6;
+  string server_id = 7;
+}
+
+message Auth {
+  uint64 account_id = 1;
+  uint32 device_id = 2;
+  // Ed25519 over "ncp/2 auth" || 0x00 || server_nonce || account_id (u64) || device_id (u32)
+  bytes signature = 3;
+}
+
+message AuthOk {
+  uint64 inbox_backlog = 1;
+  uint64 server_time_ms = 2;
+  uint32 one_time_prekeys = 3; // left on the server for this device: upload more when low
+  uint32 device_list_version = 4; // the account's signed device list (0: none published yet)
+}
+
+message Ping {
+  bytes nonce = 1;
+}
+
+message Pong {
+  bytes nonce = 1;
+}
+
+message Bye {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    REASON_CLIENT_QUIT = 1;
+    REASON_SERVER_SHUTDOWN = 2;
+    REASON_REPLACED = 3;
+    REASON_SLOW_CONSUMER = 4;
+    REASON_IDLE_TIMEOUT = 5;
+    REASON_PROTOCOL_ERROR = 6;
+    REASON_AUTH_FAILED = 7;
+    REASON_DEVICE_REVOKED = 8; // removed by the primary, or by recovering the account: don't reconnect
+  }
+  Reason reason = 1;
+  uint32 retry_after_ms = 2;
+  string message = 3;
+}
+
+// ---- Messages -----------------------------------------------------------------
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_MESSAGE = 1; // opaque ciphertext from a device
+  KIND_RECEIPT = 2; // delivered/read receipt, produced by a recipient device
+  KIND_SYSTEM = 3; // membership and conversation changes
+}
+
+message DeviceAddress {
+  uint64 account_id = 1;
+  uint32 device_id = 2;
+}
+
+message DeviceCiphertext {
+  uint64 account_id = 1;
+  uint32 device_id = 2;
+  bytes ciphertext = 3;
+}
+
+message PerDevice {
+  repeated DeviceCiphertext entries = 1;
+}
+
+message Send {
+  bytes msg_id = 1; // 16 bytes, UUIDv7, chosen by the sender: the idempotency key
+  bytes conversation_id = 2; // 16 bytes
+  Kind kind = 3;
+  oneof body {
+    PerDevice per_device = 4; // one ciphertext per target device (pairwise sessions)
+    bytes shared = 5; // one ciphertext for every member (groups, sender keys)
+  }
+  // With `shared`: the sender's key for this group, pairwise-encrypted, for
+  // the devices that don't have it yet. Each goes to its device inside the
+  // same envelope as the message (SPEC.md §5.7).
+  repeated DeviceCiphertext key_distribution = 6;
+  // With `shared`: SHA-256 of every target device the sender believes the
+  // group has (sorted account u64 || device u32). If the server's set differs,
+  // the answer is MISMATCHED_DEVICES and the sender refreshes its lists.
+  bytes devices_hash = 7;
+}
+
+message SendAck {
+  bytes msg_id = 1;
+  uint64 conv_seq = 2;
+  uint64 server_time_ms = 3;
+}
+
+enum ReceiptType {
+  RECEIPT_TYPE_UNSPECIFIED = 0;
+  RECEIPT_TYPE_DELIVERED = 1; // decrypted and stored on a recipient device
+  RECEIPT_TYPE_READ = 2; // shown to the recipient
+}
+
+message MessageRef {
+  uint64 sender_account = 1;
+  bytes msg_id = 2;
+}
+
+// RECEIPT frame: a device reporting on messages it received.
+message Receipt {
+  bytes conversation_id = 1;
+  ReceiptType type = 2;
+  repeated MessageRef refs = 3;
+}
+
+// Body of an envelope of kind RECEIPT, as the original sender's devices see it.
+message ReceiptNotice {
+  ReceiptType type = 1;
+  uint64 reader_account = 2;
+  uint32 reader_device = 3;
+  repeated bytes msg_ids = 4;
+}
+
+message Envelope {
+  bytes msg_id = 1;
+  bytes conversation_id = 2;
+  uint64 conv_seq = 3;
+  uint64 sender_account = 4;
+  uint32 sender_device = 5;
+  uint64 server_time_ms = 6;
+  Kind kind = 7;
+  oneof body {
+    bytes ciphertext = 8;
+    ReceiptNotice receipt = 9; // kind RECEIPT, direct conversations: one reader's receipt
+    SystemNotice system = 10; // kind SYSTEM: a membership or title change
+    ReceiptSummary receipt_summary = 11; // kind RECEIPT, groups: counts, aggregated by the server
+    LinkRequest link_request = 13; // kind SYSTEM, to an account's primary device
+  }
+  // Group messages only: this device's copy of the sender's key distribution.
+  bytes key_distribution = 12;
+}
+
+message Deliver {
+  uint64 seq = 1; // this device's inbox sequence number
+  Envelope envelope = 2;
+}
+
+message DeliverAck {
+  uint64 up_to_seq = 1; // cumulative
+}
+
+message CaughtUp {}
+
+// ---- Presence and typing --------------------------------------------------------
+
+message PresenceSubscribe {
+  repeated uint64 account_ids = 1;
+}
+
+message Presence {
+  uint64 account_id = 1;
+  bool online = 2;
+  uint64 last_seen_ms = 3;
+}
+
+message Typing {
+  bytes conversation_id = 1;
+  bool active = 2;
+}
+
+message TypingNotice {
+  bytes conversation_id = 1;
+  uint64 account_id = 2;
+  bool active = 3;
+}
+
+// ---- Devices --------------------------------------------------------------------
+
+message DevicesGet {
+  repeated uint64 account_ids = 1;
+}
+
+message Device {
+  uint32 device_id = 1;
+  bytes signing_key = 2; // Ed25519 public key, 32 bytes
+  string name = 3;
+  uint64 created_ms = 4;
+}
+
+message AccountDevices {
+  uint64 account_id = 1;
+  repeated Device devices = 2;
+  // The device list as signed by the account's primary device. Clients trust
+  // this, not `devices`: the server can't add a device the account didn't sign.
+  SignedDeviceList signed_list = 3;
+}
+
+// ---- Keys -------------------------------------------------------------------------
+
+// A device's device list entry: its id and its Ed25519 identity key.
+message DeviceListEntry {
+  uint32 device_id = 1;
+  bytes signing_key = 2;
+}
+
+message DeviceList {
+  uint64 account_id = 1;
+  uint32 version = 2; // increases with every change
+  repeated DeviceListEntry devices = 3;
+  uint64 issued_ms = 4;
+}
+
+// `signature`: Ed25519 by the account key (the primary device's) over "ncp/2 device list" || 0x00 || list.
+message SignedDeviceList {
+  bytes list = 1; // a serialized DeviceList
+  bytes signature = 2;
+}
+
+// DEVICE_LIST_PUBLISH: only the primary device may publish. With
+// `approve_request_id`, the new list adds the device of that link request.
+message DeviceListPublish {
+  SignedDeviceList signed = 1;
+  string approve_request_id = 2;
+}
+
+// `signature`: Ed25519 by the device's identity key over
+// "ncp/2 signed prekey" || 0x00 || key_id (u32) || public_key.
+message SignedPrekey {
+  uint32 key_id = 1;
+  bytes public_key = 2; // X25519
+  bytes signature = 3;
+}
+
+message OneTimePrekey {
+  uint32 key_id = 1;
+  bytes public_key = 2; // X25519
+}
+
+message KeysUpload {
+  SignedPrekey signed_prekey = 1; // replaces the current one when set
+  repeated OneTimePrekey one_time_prekeys = 2;
+}
+
+message KeysStatus {
+  uint32 one_time_prekeys = 1;
+  uint32 signed_prekey_id = 2;
+}
+
+message KeysGet {
+  repeated DeviceAddress devices = 1;
+}
+
+// What a sender needs to start a session with a device it has never talked
+// to (X3DH). Each fetch uses up one of the device's one-time prekeys.
+message KeyBundle {
+  uint64 account_id = 1;
+  uint32 device_id = 2;
+  bytes identity_key = 3; // the device's Ed25519 key
+  SignedPrekey signed_prekey = 4;
+  OneTimePrekey one_time_prekey = 5; // absent when the device has run out
+}
+
+message KeyBundles {
+  repeated KeyBundle bundles = 1;
+}
+
+message LinkCreate {}
+
+message LinkCode {
+  string code = 1;
+  uint64 expires_ms = 2;
+}
+
+// Asks for the key of this account's encrypted backups (SPEC.md §5.11).
+message BackupKeyGet {}
+
+message BackupKey {
+  bytes key = 1; // 32 bytes, the same for every device of the account
+}
+
+// Delivered to the primary device when someone redeems its link code.
+message LinkRequest {
+  string request_id = 1;
+  bytes signing_key = 2; // the new device's Ed25519 key
+  string name = 3;
+  uint64 expires_ms = 4;
+  uint32 device_id = 5; // reserved for the new device: the approving list must give it this id
+}
+
+// ---- Media (SPEC.md §5.9) ------------------------------------------------------------
+
+// Asks for a credential for the media service. Blobs never travel on this
+// connection: they go over HTTPS (/v2/media), and this connection only hands
+// out the token that authorizes uploads there.
+message MediaTokenGet {}
+
+message MediaToken {
+  string token = 1; // Authorization: Bearer <token> for POST, PATCH, HEAD and DELETE on /v2/media
+  uint64 expires_ms = 2;
+  string base_url = 3; // where the media service is; empty: the same host as the HTTPS API
+  uint64 max_bytes = 4; // largest blob (Upload-Length) the service accepts
+}
+
+message Devices {
+  repeated AccountDevices accounts = 1;
+}
+
+// ---- Profiles ---------------------------------------------------------------------
+
+// Translates between usernames (what people type) and account ids (what frames
+// carry). Either list may be empty; unknown names and ids are left out.
+message ProfilesGet {
+  repeated string usernames = 1;
+  repeated uint64 account_ids = 2;
+}
+
+message Profile {
+  uint64 account_id = 1;
+  string username = 2;
+}
+
+message Profiles {
+  repeated Profile profiles = 1;
+}
+
+// ---- Conversations and groups ---------------------------------------------------
+
+enum ConversationKind {
+  CONVERSATION_KIND_UNSPECIFIED = 0;
+  CONVERSATION_KIND_DIRECT = 1;
+  CONVERSATION_KIND_GROUP = 2;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_MEMBER = 1;
+  ROLE_ADMIN = 2;
+}
+
+message Member {
+  uint64 account_id = 1;
+  Role role = 2;
+  uint64 joined_ms = 3;
+}
+
+message Conversation {
+  bytes conversation_id = 1;
+  ConversationKind kind = 2;
+  string title = 3; // groups only
+  repeated Member members = 4;
+  uint64 created_ms = 5;
+}
+
+message AccountList {
+  repeated uint64 account_ids = 1;
+}
+
+// GROUP_CREATE: the creator becomes the group's first admin.
+message GroupCreate {
+  string title = 1;
+  repeated uint64 member_account_ids = 2;
+}
+
+// GROUP_UPDATE: one change per request, so each produces exactly one notice.
+message GroupUpdate {
+  bytes conversation_id = 1;
+  oneof change {
+    AccountList add_members = 2; // admins only
+    AccountList remove_members = 3; // admins only
+    AccountList make_admins = 4; // admins only
+    AccountList make_members = 5; // admins only: take admin rights away
+    string set_title = 6; // admins only
+    bool leave = 7; // anyone, about themselves
+  }
+}
+
+// CONVERSATIONS_GET: an empty list means "all of mine".
+message ConversationsGet {
+  repeated bytes conversation_ids = 1;
+}
+
+message Conversations {
+  repeated Conversation conversations = 1;
+}
+
+// In an envelope of kind SYSTEM: what changed. Deltas, not snapshots: a device
+// that lost track asks for the current state with CONVERSATIONS_GET.
+message SystemNotice {
+  enum Event {
+    EVENT_UNSPECIFIED = 0;
+    EVENT_GROUP_CREATED = 1; // accounts: the initial members (the actor is the admin)
+    EVENT_MEMBERS_ADDED = 2;
+    EVENT_MEMBERS_REMOVED = 3;
+    EVENT_MEMBER_LEFT = 4; // the actor left
+    EVENT_ADMINS_ADDED = 5; // actor 0: the server promoted someone after the last admin left
+    EVENT_ADMINS_REMOVED = 6;
+    EVENT_TITLE_CHANGED = 7;
+  }
+  Event event = 1;
+  uint64 actor_account = 2;
+  repeated uint64 accounts = 3;
+  string title = 4;
+}
+
+// Group receipts, aggregated: per message, how many recipients have it and have read it.
+message ReceiptSummary {
+  repeated MessageReceiptCounts messages = 1;
+}
+
+message MessageReceiptCounts {
+  bytes msg_id = 1;
+  uint32 recipients = 2; // members other than the sender when it was sent
+  uint32 delivered = 3;
+  uint32 read = 4;
+}
+
+// RECEIPTS_GET: "Message info" for one of my group messages.
+message ReceiptsGet {
+  bytes conversation_id = 1;
+  bytes msg_id = 2;
+}
+
+message MemberReceipt {
+  uint64 account_id = 1;
+  uint64 delivered_ms = 2;
+  uint64 read_ms = 3; // 0 until read
+}
+
+message Receipts {
+  uint32 recipients = 1;
+  repeated MemberReceipt members = 2;
+}
+
+// ---- Content (client to client; opaque to the server) --------------------------------
+
+// The plaintext of a message (SPEC.md §5.5): what a client encrypts into
+// DeviceCiphertext.ciphertext or a group's shared ciphertext (SPEC.md §5.7).
+message Content {
+  oneof body {
+    string text = 1;
+    SenderKeyDistribution sender_key = 3; // a member's key for a group (in key_distribution)
+    Attachment attachment = 4; // a file: where its encrypted blob is, and the key to it
+  }
+  // Only in the copies a sender sends to its own other devices: who the direct
+  // conversation is with. The conversation id is a hash and can't be reversed,
+  // so without this those devices couldn't tell which chat the message is in.
+  // (Signal's "sync transcripts" solve the same problem.)
+  uint64 sync_peer_account = 2;
+}
+
+// A file sent as a message (SPEC.md §5.9). The blob itself is on the media
+// service, encrypted under `key`; this message, which is end-to-end encrypted
+// like any other, is the only place the key exists outside the two devices.
+message Attachment {
+  bytes media_id = 1; // 16 bytes: GET /v2/media/{base64url(media_id)}
+  bytes key = 2; // 32 random bytes, used for this one blob
+  bytes digest = 3; // SHA-256 of the whole encrypted blob, checked before decrypting
+  uint64 size = 4; // the file's real size; the blob is padded
+  string content_type = 5;
+  string file_name = 6;
+  string caption = 7;
+}
+
+// ---- Results ----------------------------------------------------------------------
+
+message Ok {}
+
+message MismatchedDevices {
+  repeated DeviceAddress missing = 1;
+  repeated DeviceAddress extra = 2;
+}
+
+// ERROR frame. Named ProtocolError so generated code doesn't shadow the global Error.
+message ProtocolError {
+  enum Code {
+    CODE_UNSPECIFIED = 0;
+    CODE_BAD_FRAME = 1;
+    CODE_FRAME_TOO_LARGE = 2;
+    CODE_UNSUPPORTED_VERSION = 3;
+    CODE_NOT_AUTHENTICATED = 4;
+    CODE_AUTH_FAILED = 5;
+    CODE_UNKNOWN_TYPE = 6;
+    CODE_BAD_REQUEST = 7;
+    CODE_FORBIDDEN = 8;
+    CODE_NOT_FOUND = 9;
+    CODE_MISMATCHED_DEVICES = 10;
+    CODE_RATE_LIMITED = 11;
+    CODE_OVERLOADED = 12;
+    CODE_INTERNAL = 13;
+  }
+  Code code = 1;
+  string message = 2;
+  uint32 retry_after_ms = 3;
+  oneof details {
+    MismatchedDevices mismatched_devices = 4;
+  }
+}
+
+// ---- End-to-end encryption formats (client to client; opaque to the server) --------
+
+// What fills DeviceCiphertext.ciphertext: a Double Ratchet message, the first
+// ones of a session wrapped in the X3DH data the recipient needs to join it.
+message PairwiseMessage {
+  oneof kind {
+    PrekeyMessage prekey = 1;
+    RatchetMessage ratchet = 2;
+  }
+}
+
+message PrekeyMessage {
+  uint32 signed_prekey_id = 1;
+  uint32 one_time_prekey_id = 2; // 0: none was available
+  bytes base_key = 3; // the sender's ephemeral X25519 key (X3DH EK_A)
+  RatchetMessage message = 4;
+}
+
+message RatchetMessage {
+  bytes ratchet_key = 1; // the sender's current ratchet public key
+  uint32 previous_counter = 2; // messages in the previous sending chain
+  uint32 counter = 3; // this message's number in the current chain
+  bytes ciphertext = 4; // AES-256-GCM of the padded Content
+}
+
+// A member's key for one group: a hash-ratchet chain plus a signing key.
+message SenderKeyDistribution {
+  bytes conversation_id = 1;
+  uint32 key_id = 2;
+  uint32 iteration = 3;
+  bytes chain_key = 4;
+  bytes signing_key = 5; // Ed25519 public key that signs this member's group messages
+}
+
+// What fills a group SEND's `shared` ciphertext.
+message SenderKeyMessage {
+  uint32 key_id = 1;
+  uint32 iteration = 2;
+  bytes ciphertext = 3; // AES-256-GCM of the padded Content
+  bytes signature = 4; // Ed25519 over the fields above, by the member's signing key
+}

@@ -1,0 +1,8 @@
+// Shared with Capacitor's own modules, which read these names.
+ext {
+    minSdkVersion = 29 // Android 10: the first with MediaStore.Downloads and hasFragileUserData
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+    androidxAppCompatVersion = '1.7.1'
+    coreSplashScreenVersion = '1.2.0'
+}

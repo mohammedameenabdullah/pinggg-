@@ -1,0 +1,25 @@
+{
+  "name": "@network-chat/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./migrate": "./migrate.ts"
+  },
+  "scripts": {
+    "migrate": "tsx migrate.ts up",
+    "migrate:status": "tsx migrate.ts status",
+    "migrate:baseline": "tsx migrate.ts baseline",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.9",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9"
+  }
+}

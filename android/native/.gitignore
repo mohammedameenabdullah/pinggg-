@@ -1,0 +1,11 @@
+# Gradle, Android Studio
+.gradle/
+.idea/
+build/
+*.iml
+local.properties
+
+# Written by `cap sync` on each build
+app/src/main/assets/
+app/src/main/res/xml/config.xml
+capacitor-cordova-android-plugins/

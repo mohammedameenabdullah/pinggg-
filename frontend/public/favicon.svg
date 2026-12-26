@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>.t{fill:#0a0a0a}.m{stroke:#fff}.d{fill:#fff}@media (prefers-color-scheme:dark){.t{fill:#fafafa}.m{stroke:#0a0a0a}.d{fill:#0a0a0a}}</style>
+  <rect class="t" width="48" height="48" rx="13"/>
+  <g class="m" fill="none" stroke-width="4.2" stroke-linecap="round">
+    <circle cx="19" cy="21" r="8.5"/>
+    <path d="M10.5 21v17"/>
+    <path d="M29.8 11.3a14.5 14.5 0 0 1 0 19.4" opacity=".65"/>
+    <path d="M34.9 6.7a21.4 21.4 0 0 1 0 28.6" opacity=".35"/>
+  </g>
+  <circle class="d" cx="19" cy="21" r="2.7"/>
+</svg>

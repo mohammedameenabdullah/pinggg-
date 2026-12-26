@@ -1,0 +1,44 @@
+apply plugin: 'com.android.application'
+
+// The release key stays out of the repository: a properties file (storeFile, storePassword,
+// keyAlias, keyPassword) in the home folder, or where PINGGG_SIGNING points. Without it a
+// release build is left unsigned. Android only installs an update signed with the same key.
+def signingFile = new File(System.getenv("PINGGG_SIGNING") ?: "${System.getProperty('user.home')}/.pinggg/signing.properties")
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = "app.pinggg.chat"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.pinggg.chat"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1 // raise it for each release
+        versionName "1.0"
+    }
+    signingConfigs {
+        release {
+            if (signingFile.exists()) {
+                storeFile new File(signingFile.parentFile, signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

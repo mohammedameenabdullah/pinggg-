@@ -1,0 +1,38 @@
+{
+  "name": "network-chat",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "workspaces": [
+    "db",
+    "protocol",
+    "kv",
+    "server",
+    "balancer",
+    "cluster",
+    "client",
+    "frontend",
+    "android"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w server --",
+    "dev:web": "npm run dev -w frontend --",
+    "build": "npm run build -w frontend --",
+    "build:android": "npm run build -w android --",
+    "start": "npm start -w server --",
+    "cluster": "npm start -w cluster",
+    "loadgen": "npm run loadgen -w cluster --",
+    "respd": "npm start -w kv",
+    "lb": "npm start -w balancer",
+    "migrate": "npm run migrate -w db --",
+    "migrate:status": "npm run migrate:status -w db",
+    "migrate:baseline": "npm run migrate:baseline -w db --",
+    "cert": "npm run cert -w server --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "generate": "npm run generate -w protocol",
+    "cli": "npm run cli -w client --"
+  }
+}

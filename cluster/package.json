@@ -1,0 +1,23 @@
+{
+  "name": "@network-chat/cluster",
+  "private": true,
+  "type": "module",
+  "description": "Runs the relay as a cluster on one machine (respd, routers, gateways, ncp-lb) and load-tests it with simulated devices",
+  "scripts": {
+    "start": "tsx src/orchestrator.ts",
+    "loadgen": "tsx src/loadgen.ts",
+    "test": "node --import tsx --test --test-reporter=spec src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@network-chat/db": "*",
+    "@network-chat/protocol": "*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9"
+  }
+}
